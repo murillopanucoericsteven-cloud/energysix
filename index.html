@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Energy Six</title>
+
+<style>
+body {
+    margin: 0;
+    background: #f4f4f4;
+    text-align: center;
+    font-family: Arial;
+}
+
+canvas {
+    border: 2px solid black;
+    margin-top: 10px;
+}
+
+.bar-container {
+    width: 300px;
+    margin: 5px auto;
+    background: #ddd;
+    height: 25px;
+}
+
+.bar {
+    height: 100%;
+    width: 100%;
+    color: white;
+    font-weight: bold;
+    line-height: 25px;
+}
+
+#energiaBar {
+    background: rgb(199, 140, 29);
+}
+
+#hidratacionBar {
+    background: rgb(213, 129, 216);
+}
+
+button {
+    font-size: 30px;
+    padding: 15px 35px;
+    margin: 10px;
+    cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<h2>Energy Six</h2>
+
+<div class="bar-container">
+    <div id="energiaBar" class="bar">Energía</div>
+</div>
+
+<div class="bar-container">
+    <div id="hidratacionBar" class="bar">Hidratación</div>
+</div>
+
+<p id="score">Puntaje: 0</p>
+
+<canvas id="gameCanvas" width="300" height="500"></canvas>
+
+<br>
+<button onclick="moveLeft()">◀</button>
+<button onclick="moveRight()">▶</button>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// IMÁGENES
+let fondoImg = new Image();
+let playerImg = new Image();
+let energiaImg = new Image();
+let hidraImg = new Image();
+
+fondoImg.src = "fondo.jpg";
+playerImg.src = "arriba.png";
+energiaImg.src = "pixenergy.png";
+hidraImg.src = "pixhidra.png";
+
+let loaded = 0;
+function checkLoaded() {
+    loaded++;
+    if (loaded === 4) startGame();
+}
+
+fondoImg.onload = checkLoaded;
+playerImg.onload = checkLoaded;
+energiaImg.onload = checkLoaded;
+hidraImg.onload = checkLoaded;
+
+// VARIABLES
+let player, energia, hidratacion;
+let energiaMax = 250;
+let hidratacionMax = 250;
+let score;
+let drinks = [];
+let dangers = [];
+let velocidad;
+let spawnRate;
+let dangerRate;
+let frame;
+
+function startGame() {
+
+    player = { x: 110, y: 400, width: 80, height: 80 };
+
+    energia = 100;
+    hidratacion = 100;
+    score = 0;
+
+    velocidad = 0.7;
+    spawnRate = 0.008;   // menos bebidas al inicio
+    dangerRate = 0.0005; // casi sin enemigos
+    frame = 0;
+
+    update();
+}
+
+function moveLeft() {
+    if (player.x > 0) player.x -= 30;
+}
+
+function moveRight() {
+    if (player.x < canvas.width - player.width)
+        player.x += 30;
+}
+
+function createDrink() {
+    drinks.push({
+        x: Math.random() * 260,
+        y: 0,
+        size: 45,
+        type: Math.random() < 0.5 ? "energia" : "hidratacion"
+    });
+}
+
+function createDanger() {
+    dangers.push({
+        x: Math.random() * 260,
+        y: 0,
+        size: 28
+    });
+}
+
+function detectCollision(a, b) {
+    return a.x < b.x + b.size &&
+           a.x + a.width > b.x &&
+           a.y < b.y + b.size &&
+           a.y + a.height > b.y;
+}
+
+function updateBars() {
+    document.getElementById("energiaBar").style.width =
+        (energia / energiaMax * 100) + "%";
+
+    document.getElementById("hidratacionBar").style.width =
+        (hidratacion / hidratacionMax * 100) + "%";
+
+    document.getElementById("energiaBar").innerText =
+        "Energía " + Math.floor(energia);
+
+    document.getElementById("hidratacionBar").innerText =
+        "Hidratación " + Math.floor(hidratacion);
+}
+
+function update() {
+
+    ctx.drawImage(fondoImg, 0, 0, canvas.width, canvas.height);
+
+    frame++;
+
+    // DIFICULTAD PROGRESIVA MÁS LENTA
+    if (frame % 900 === 0) {
+
+        if (velocidad < 3) velocidad += 0.1;
+
+        if (spawnRate < 0.03) spawnRate += 0.001;
+
+        if (frame > 1200 && dangerRate < 0.02)
+            dangerRate += 0.001;
+    }
+
+    energia -= 0.05;
+    hidratacion -= 0.03;
+
+    if (energia <= 0 || hidratacion <= 0) {
+        alert("Game Over\nPuntaje: " + Math.floor(score));
+        location.reload();
+    }
+
+    if (Math.random() < spawnRate) createDrink();
+    if (Math.random() < dangerRate) createDanger();
+
+    drinks.forEach((drink, i) => {
+        drink.y += 1.2 * velocidad;
+
+        if (drink.type === "energia") {
+            ctx.drawImage(energiaImg, drink.x, drink.y, drink.size, drink.size);
+        } else {
+            ctx.drawImage(hidraImg, drink.x, drink.y, drink.size, drink.size);
+        }
+
+        if (detectCollision(player, drink)) {
+            if (drink.type === "energia")
+                energia = Math.min(energia + 20, energiaMax);
+            else
+                hidratacion = Math.min(hidratacion + 20, hidratacionMax);
+
+            score += 5;
+            drinks.splice(i, 1);
+        }
+
+        if (drink.y > 500) drinks.splice(i, 1);
+    });
+
+    dangers.forEach((danger, i) => {
+        danger.y += 1.4 * velocidad;
+
+        ctx.fillStyle = "black";
+        ctx.fillRect(danger.x, danger.y, danger.size, danger.size);
+
+        if (detectCollision(player, danger)) {
+            alert("Te golpeó un obstáculo\nPuntaje: " + Math.floor(score));
+            location.reload();
+        }
+
+        if (danger.y > 500) dangers.splice(i, 1);
+    });
+
+    ctx.drawImage(playerImg, player.x, player.y, player.width, player.height);
+
+    score += 0.1 * velocidad;
+    document.getElementById("score").innerText =
+        "Puntaje: " + Math.floor(score);
+
+    updateBars();
+    requestAnimationFrame(update);
+}
+</script>
+
+</body>
+</html>
